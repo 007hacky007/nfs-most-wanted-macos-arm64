@@ -505,6 +505,10 @@ the opening cutscene and driven races in development tests ran at roughly
 The shader-ID collision responsible for black water has a tested Metal fix;
 a clear view of the repaired water surface in a live race is still unverified.
 
+## How it was made
+
+The recompilation was done by an AI coding agent under my direction. It adapted the x86-to-C recompiler to this game, wrote the Mac runtime (Metal graphics, sound, input) and the Builder, and checked the result with scripted test runs. The plans it worked from are in [`docs/superpowers`](docs/superpowers).
+
 ## Legal and notices
 
 The donor project's personal-use terms are preserved in `LICENSE`.
