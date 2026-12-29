@@ -12,6 +12,17 @@ int app_full_hq_supported(void){
 }
 
 /* The game always runs from the copy inside the app: Contents/Resources/game. */
+/* The pixels a fullscreen game gets: on a Mac with a notch macOS keeps fullscreen content below it. */
+NSString *launcher_native_resolution(NSSize points,CGFloat notch,CGFloat scale){
+    unsigned w=(unsigned)(points.width*scale),h=(unsigned)((points.height-notch)*scale);
+    return w>=640&&h>=480&&w<=8192&&h<=8192?[NSString stringWithFormat:@"%ux%u",w,h]:nil;
+}
+/* A saved size that is no longer offered was the native size of another screen (or of the whole
+ * screen, notch included, as older versions offered it): use this screen's. */
+NSString *launcher_selected_resolution(NSString *saved,NSArray *sizes,NSString *native){
+    if([sizes containsObject:saved])return saved;
+    return saved.length&&native?native:@"1280x720";
+}
 NSString *launcher_game_folder(NSString *resources){
     if(!resources.length)return nil;
     NSString *bundled=[resources stringByAppendingPathComponent:@"game"];
@@ -266,11 +277,11 @@ NSString *launcher_choose_game(void){
     controller.resolution=[[NSPopUpButton alloc] initWithFrame:NSMakeRect(130,284,405,28) pullsDown:NO];
     NSMutableArray *sizes=[@[@"640x480",@"800x600",@"1024x768",@"1280x720",@"1280x800",@"1280x960",@"1440x900",@"1600x900",@"1680x1050",@"1920x1080",@"1920x1200",@"2560x1440",@"2560x1600",@"3840x2160"] mutableCopy];
     NSScreen *screen=NSScreen.mainScreen;NSSize size=screen.frame.size;CGFloat scale=screen.backingScaleFactor;
-    unsigned w=(unsigned)(size.width*scale),h=(unsigned)(size.height*scale);
-    if(w>=640&&h>=480&&w<=8192&&h<=8192){NSString *native=[NSString stringWithFormat:@"%ux%u",w,h];if(![sizes containsObject:native])[sizes addObject:native];}
+    CGFloat notch=0;if(@available(macOS 12.0,*))notch=screen.safeAreaInsets.top;
+    NSString *native=launcher_native_resolution(size,notch,scale);
+    if(native&&![sizes containsObject:native])[sizes addObject:native];
     [controller.resolution addItemsWithTitles:sizes];
-    NSString *previous=[prefs stringForKey:@"Resolution"];
-    [controller.resolution selectItemWithTitle:[sizes containsObject:previous]?previous:@"1280x720"];
+    [controller.resolution selectItemWithTitle:launcher_selected_resolution([prefs stringForKey:@"Resolution"],sizes,native)];
     controller.resolution.target=controller;controller.resolution.action=@selector(changed:);[view addSubview:controller.resolution];
     label(@"Game mode",NSMakeRect(24,241,105,22),view);
     controller.mode=[[NSPopUpButton alloc] initWithFrame:NSMakeRect(130,238,405,28) pullsDown:NO];

@@ -115,6 +115,28 @@ int main(void){@autoreleasepool{
             self.assertEqual(result.returncode,0,result.stderr)
             self.assertIn('update check ok',result.stdout)
 
+    def test_native_resolution_leaves_out_the_notch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source=Path(tmp)/'probe.m';binary=Path(tmp)/'probe'
+            source.write_text('''#import <Cocoa/Cocoa.h>
+#include <assert.h>
+NSString *launcher_native_resolution(NSSize,CGFloat,CGFloat);
+NSString *launcher_selected_resolution(NSString *,NSArray *,NSString *);
+int main(void){@autoreleasepool{
+ assert([launcher_native_resolution(NSMakeSize(1470,956),32,2) isEqual:@"2940x1848"]);
+ assert([launcher_native_resolution(NSMakeSize(2560,1440),0,1) isEqual:@"2560x1440"]);
+ assert(!launcher_native_resolution(NSMakeSize(500,400),0,1));
+ NSArray *sizes=@[@"1280x720",@"2940x1848"];
+ assert([launcher_selected_resolution(nil,sizes,@"2940x1848") isEqual:@"1280x720"]);
+ assert([launcher_selected_resolution(@"1280x720",sizes,@"2940x1848") isEqual:@"1280x720"]);
+ assert([launcher_selected_resolution(@"2940x1912",sizes,@"2940x1848") isEqual:@"2940x1848"]);
+ assert([launcher_selected_resolution(@"9999x9999",sizes,nil) isEqual:@"1280x720"]);
+ }return 0;}
+''')
+            subprocess.run(['clang','-fobjc-arc',str(source),'runtime/launcher.m','-framework','Cocoa','-o',str(binary)],check=True,capture_output=True)
+            result=subprocess.run([str(binary)],capture_output=True,text=True,timeout=30)
+            self.assertEqual(result.returncode,0,result.stderr)
+
     def test_launcher_has_no_folder_chooser_or_saved_game_path(self):
         source=Path('runtime/launcher.m').read_text()
         for gone in ('NSOpenPanel','chooseFolder','Choose...','setObject:self.folder'):

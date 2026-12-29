@@ -75,6 +75,7 @@ typedef struct {
     int      wseen;           /* have we seen any write */
     double   trim;            /* rate correction (servo) */
     double   target;          /* fill ratio to lock to (adapts) */
+    uint32_t settle;          /* callbacks spent settling the target */
     double   freq;            /* SetFrequency ratio (1.0 = original rate) */
     uint64_t plays, stops, wr_bytes, wr_calls, wr_nonzero;
     uint64_t over;            /* callbacks in which we passed the writer */
@@ -120,7 +121,7 @@ int audio_register(uint32_t data, uint32_t bytes, uint32_t rate,
         b->data = data; b->bytes = bytes; b->rate = rate;
         b->chans = chans; b->bits = bits;
         b->used = 1; b->playing = 0; b->loop = 0; b->cursor = 0.0; b->vol = 1.f;
-        b->wpos = 0; b->wseen = 0; b->trim = 1.0; b->target = 0.0; b->over = 0;
+        b->wpos = 0; b->wseen = 0; b->trim = 1.0; b->target = 0.0; b->settle = 0; b->over = 0;
         b->freq = 1.0; b->plays = b->stops = 0;
         b->wr_bytes = b->wr_calls = b->wr_nonzero = 0;
         fprintf(stderr, "  [sound] buffer #%d: %u Hz, %u channels, %u bit, %u bytes (%.2f s)\n",
@@ -192,7 +193,7 @@ int audio_duplicate(int src){
     if (g_snd[src].used && (id = snd_new_id()) != 0){
         g_snd[id] = g_snd[src];
         g_snd[id].playing = 0; g_snd[id].cursor = 0.0; g_snd[id].trim = 1.0;
-        g_snd[id].target = 0.0; g_snd[id].over = 0;
+        g_snd[id].target = 0.0; g_snd[id].settle = 0; g_snd[id].over = 0;
         g_snd[id].plays = g_snd[id].stops = 0;
         g_snd[id].wr_bytes = g_snd[id].wr_calls = g_snd[id].wr_nonzero = 0;
     }
@@ -314,15 +315,21 @@ static void mix_into(int16_t *out, unsigned frames){
                 b->over++;
                 want = 0.94;
             } else {
+                /* The first reading comes before the game's writer has settled.
+                 * Locking onto it held trim at its clamp (then +3%, half a
+                 * semitone sharp) for up to 40 s after every new stream.  Settle
+                 * the target quickly for ~2 s at unchanged speed, then adapt slowly. */
+                int settling = b->settle < 200u;
+                if (settling) b->settle++;
                 if (b->target <= 0.0) b->target = frac;
-                else b->target += (frac - b->target) * 0.0008;   /* very slow */
+                else b->target += (frac - b->target) * (settling ? 0.05 : 0.0008);
                 if (b->target < 0.12) b->target = 0.12;
                 if (b->target > 0.60) b->target = 0.60;
-                /* small Kp + narrow clamp: the pitch change stays below 3
+                /* small Kp + narrow clamp: the pitch change stays below 9
                  * cents, i.e. inaudible; but the drift disappears entirely. */
-                want = 1.0 + (frac - b->target) * 1.5;
-                if (want < 0.97) want = 0.97;
-                if (want > 1.03) want = 1.03;
+                want = settling ? 1.0 : 1.0 + (frac - b->target) * 1.5;
+                if (want < 0.995) want = 0.995;
+                if (want > 1.005) want = 1.005;
             }
             b->trim += (want - b->trim) * 0.05;
         } else b->trim += (1.0 - b->trim) * 0.08;
