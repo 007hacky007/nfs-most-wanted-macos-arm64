@@ -2,6 +2,12 @@
 
 What each version of NFSMW Builder brings. The newest version is first.
 
+## 1.1.1 - 2026-12-29
+
+### Fixed
+- Sound no longer plays up to half a semitone too high for the first 30 to 40 seconds of each new stream.
+- On a Mac with a notch, the launcher's native resolution is now the area below the notch, which is what fullscreen really uses. The picture is no longer scaled down.
+
 ## 1.1.0 - 2026-11-01
 
 ### Added
